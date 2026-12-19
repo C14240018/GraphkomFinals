@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#080c16" />
+    <title>Night Shift — A Three.js Scene</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: "Manrope", sans-serif;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        -webkit-font-smoothing: antialiased;
+        --ink: #f3f5fb;
+        --muted: #8d98ac;
+        --accent: #f05b78;
+        --cyan: #72d9e8;
+        --panel: rgba(13, 19, 32, 0.74);
+        --line: rgba(190, 208, 235, 0.13);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-width: 320px;
+        min-height: 100vh;
+        overflow: hidden;
+        background:
+          radial-gradient(ellipse at 48% 42%, rgba(35, 54, 81, 0.38), transparent 49%),
+          linear-gradient(180deg, #0d1421 0%, #080c16 72%, #070a12 100%);
+        color: var(--ink);
+      }
+
+      button,
+      input {
+        font: inherit;
+      }
+
+      button {
+        color: inherit;
+      }
+
+      #scene {
+        position: fixed;
+        inset: 0;
+      }
+
+      #scene canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      .grain,
+      .vignette {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+      }
+
+      .grain {
+        z-index: 1;
+        opacity: 0.11;
+        background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.32'/%3E%3C/svg%3E");
+        mix-blend-mode: soft-light;
+      }
+
+      .vignette {
+        z-index: 1;
+        background: radial-gradient(ellipse at 50% 45%, transparent 35%, rgba(3, 5, 10, 0.3) 100%);
+      }
+
+      .interface {
+        position: fixed;
+        z-index: 2;
+        inset: 0;
+        pointer-events: none;
+      }
+
+      .interface button,
+      .interface input {
+        pointer-events: auto;
+      }
+
+      .topbar {
+        position: absolute;
+        top: 34px;
+        left: 42px;
+        right: 42px;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+      }
+
+      .brand {
+        display: flex;
+        gap: 13px;
+        align-items: center;
+      }
+
+      .brand-mark {
+        display: grid;
+        width: 36px;
+        height: 36px;
+        place-items: center;
+        border: 1px solid rgba(240, 91, 120, 0.53);
+        border-radius: 50%;
+        color: #ff8296;
+        font-size: 15px;
+        font-weight: 800;
+        box-shadow: 0 0 24px rgba(240, 91, 120, 0.12);
+      }
+
+      .eyebrow,
+      .mono,
+      .camera-card label,
+      .shot-button,
+      .transport,
+      .camera-meta {
+        font-family: "DM Mono", monospace;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .eyebrow {
+        margin: 0 0 4px;
+        color: #aab4c7;
+        font-size: 9px;
+      }
+
+      .brand h1 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.19em;
+      }
+
+      .scene-note {
+        margin: 8px 0 0;
+        color: #8d98ac;
+        font-family: "DM Mono", monospace;
+        font-size: 10px;
+        letter-spacing: 0.08em;
+        text-align: right;
+        text-transform: uppercase;
+      }
+
+      .scene-note span {
+        color: var(--cyan);
+      }
+
+      .camera-card {
+        position: absolute;
+        top: 120px;
+        right: 42px;
+        width: 246px;
+        padding: 18px 18px 15px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--panel);
+        box-shadow: 0 18px 55px rgba(0, 0, 0, 0.18);
+        backdrop-filter: blur(18px);
+      }
+
+      .card-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 15px;
+      }
+
+      .card-heading h2 {
+        margin: 0;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.11em;
+        text-transform: uppercase;
+      }
+
+      .live-dot {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        color: #94a1b7;
+        font-family: "DM Mono", monospace;
+        font-size: 8px;
+        letter-spacing: 0.12em;
+      }
+
+      .live-dot::before {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #72d9e8;
+        box-shadow: 0 0 9px rgba(114, 217, 232, 0.9);
+        content: "";
+      }
+
+      .camera-card label {
+        display: flex;
+        justify-content: space-between;
+        margin: 12px 0 7px;
+        color: #aab4c7;
+        font-size: 9px;
+      }
+
+      .camera-card output {
+        color: var(--ink);
+        font-size: 9px;
+      }
+
+      input[type="range"] {
+        display: block;
+        width: 100%;
+        height: 3px;
+        margin: 0;
+        border-radius: 5px;
+        appearance: none;
+        background: rgba(180, 196, 221, 0.2);
+        cursor: ew-resize;
+      }
+
+      input[type="range"]::-webkit-slider-thumb {
+        width: 10px;
+        height: 10px;
+        border: 2px solid #d5f7fb;
+        border-radius: 50%;
+        appearance: none;
+        background: #72d9e8;
+        box-shadow: 0 0 10px rgba(114, 217, 232, 0.45);
+      }
+
+      input[type="range"]::-moz-range-thumb {
+        width: 7px;
+        height: 7px;
+        border: 2px solid #d5f7fb;
+        border-radius: 50%;
+        background: #72d9e8;
+        box-shadow: 0 0 10px rgba(114, 217, 232, 0.45);
+      }
+
+      .camera-meta {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 16px;
+        padding-top: 13px;
+        border-top: 1px solid var(--line);
+        color: #778398;
+        font-size: 8px;
+      }
+
+      .camera-meta strong {
+        color: #b7c4d9;
+        font-weight: 400;
+      }
+
+      .bottom-panel {
+        position: absolute;
+        right: 42px;
+        bottom: 30px;
+        left: 42px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+      }
+
+      .scene-caption {
+        max-width: 330px;
+        padding-bottom: 2px;
+      }
+
+      .scene-caption .eyebrow {
+        color: var(--accent);
+      }
+
+      .scene-caption h2 {
+        margin: 6px 0 5px;
+        font-size: clamp(20px, 2.4vw, 29px);
+        font-weight: 600;
+        letter-spacing: -0.045em;
+      }
+
+      .scene-caption p {
+        margin: 0;
+        color: #a2adbf;
+        font-size: 11px;
+      }
+
+      .controls {
+        display: grid;
+        justify-items: end;
+        gap: 12px;
+      }
+
+      .shot-list,
+      .transport {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .shot-button,
+      .play-button {
+        height: 35px;
+        padding: 0 12px;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        background: rgba(13, 19, 32, 0.74);
+        color: #b8c2d2;
+        cursor: pointer;
+        font-size: 9px;
+        transition: border-color 160ms ease, color 160ms ease, background 160ms ease;
+      }
+
+      .shot-button:hover,
+      .shot-button[aria-pressed="true"] {
+        border-color: rgba(114, 217, 232, 0.56);
+        background: rgba(39, 72, 88, 0.48);
+        color: #e7fbff;
+      }
+
+      .transport {
+        color: #8390a5;
+        font-size: 8px;
+      }
+
+      .play-button {
+        display: flex;
+        gap: 9px;
+        align-items: center;
+        min-width: 119px;
+        justify-content: center;
+        border-color: rgba(240, 91, 120, 0.42);
+        color: #ffdce3;
+      }
+
+      .play-button:hover {
+        background: rgba(89, 39, 55, 0.45);
+      }
+
+      .play-icon {
+        color: var(--accent);
+        font-size: 11px;
+      }
+
+      .drag-hint {
+        position: absolute;
+        bottom: 39%;
+        left: 42px;
+        color: rgba(190, 204, 224, 0.58);
+        font-family: "DM Mono", monospace;
+        font-size: 8px;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+      }
+
+      .drag-hint::before {
+        display: inline-block;
+        width: 20px;
+        height: 1px;
+        margin: 0 8px 3px 0;
+        background: var(--accent);
+        content: "";
+      }
+
+      @media (max-width: 700px) {
+        .topbar {
+          top: 22px;
+          right: 20px;
+          left: 20px;
+        }
+
+        .scene-note {
+          max-width: 130px;
+          font-size: 8px;
+        }
+
+        .camera-card {
+          top: 94px;
+          right: 20px;
+          width: 207px;
+          padding: 14px;
+        }
+
+        .camera-card label {
+          margin-top: 10px;
+        }
+
+        .drag-hint {
+          display: none;
+        }
+
+        .bottom-panel {
+          right: 20px;
+          bottom: 20px;
+          left: 20px;
+          align-items: flex-start;
+          flex-direction: column;
+          gap: 14px;
+        }
+
+        .scene-caption h2 {
+          font-size: 21px;
+        }
+
+        .scene-caption p {
+          font-size: 10px;
+        }
+
+        .controls {
+          width: 100%;
+          justify-items: stretch;
+        }
+
+        .shot-list {
+          justify-content: flex-end;
+        }
+
+        .shot-button {
+          height: 31px;
+          padding: 0 9px;
+          font-size: 8px;
+        }
+
+        .transport {
+          justify-content: space-between;
+        }
+      }
+
+      @media (max-height: 590px) {
+        .camera-card {
+          top: 86px;
+        }
+
+        .bottom-panel {
+          bottom: 16px;
+        }
+
+        .scene-caption h2 {
+          font-size: 21px;
+        }
+
+        .drag-hint {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="scene" aria-label="Interactive Three.js cinematic scene"></main>
+    <div class="vignette" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+
+    <div class="interface">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">N</div>
+          <div>
+            <p class="eyebrow">A small cinematic study</p>
+            <h1>NIGHT SHIFT</h1>
+          </div>
+        </div>
+        <p class="scene-note"><span>01</span> &nbsp; / &nbsp; THE CITY NEVER SLEEPS</p>
+      </header>
+
+      <aside class="camera-card" aria-label="Camera settings">
+        <div class="card-heading">
+          <h2>Camera rig</h2>
+          <span class="live-dot">Live</span>
+        </div>
+        <label for="camera-x">X position <output id="camera-x-value"></output></label>
+        <input id="camera-x" type="range" min="-10" max="10" step="0.1" />
+        <label for="camera-y">Height <output id="camera-y-value"></output></label>
+        <input id="camera-y" type="range" min="1.5" max="8" step="0.1" />
+        <label for="camera-z">Z position <output id="camera-z-value"></output></label>
+        <input id="camera-z" type="range" min="4" max="16" step="0.1" />
+        <label for="camera-fov">Field of view <output id="camera-fov-value"></output></label>
+        <input id="camera-fov" type="range" min="28" max="72" step="1" />
+        <div class="camera-meta">
+          <span>Orbit <strong>drag</strong></span>
+          <span>Zoom <strong>scroll</strong></span>
+        </div>
+      </aside>
+
+      <p class="drag-hint">Drag to explore the scene</p>
+
+      <footer class="bottom-panel">
+        <div class="scene-caption">
+          <p class="eyebrow">Manhattan · 02:17 AM</p>
+          <h2>Someone's still out there.</h2>
+          <p>One quiet moment before the next story begins.</p>
+        </div>
+        <div class="controls">
+          <div class="shot-list" role="group" aria-label="Camera shot presets">
+            <button class="shot-button" type="button" data-shot="wide" aria-pressed="true">Wide</button>
+            <button class="shot-button" type="button" data-shot="portrait" aria-pressed="false">Portrait</button>
+            <button class="shot-button" type="button" data-shot="profile" aria-pressed="false">Profile</button>
+            <button class="shot-button" type="button" data-shot="reset" aria-pressed="false">Reset</button>
+          </div>
+          <div class="transport">
+            <span>CAM 01 &nbsp; / &nbsp; TAKE 01</span>
+            <button class="play-button" id="play-shot" type="button" aria-pressed="false">
+              <span class="play-icon" aria-hidden="true">&#9654;</span>
+              <span class="play-label">Play camera move</span>
+            </button>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="./scene.js"></script>
+  </body>
+</html>
