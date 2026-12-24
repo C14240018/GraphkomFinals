@@ -55,47 +55,6 @@ let cameraTransition = null;
 let cameraTour = null;
 let rainPositions;
 
-const colors = {
-  blue: 0x16385b,
-  red: 0x1b3d49,
-  redLight: 0xc27b4f,
-  dark: 0x090f1a,
-};
-
-const materials = {
-  suitBlue: new THREE.MeshStandardMaterial({
-    color: colors.blue,
-    roughness: 0.62,
-    metalness: 0.23,
-  }),
-  suitRed: new THREE.MeshStandardMaterial({
-    color: colors.red,
-    roughness: 0.58,
-    metalness: 0.15,
-  }),
-  suitRedLight: new THREE.MeshStandardMaterial({
-    color: colors.redLight,
-    roughness: 0.5,
-    metalness: 0.19,
-  }),
-  suitDark: new THREE.MeshStandardMaterial({
-    color: colors.dark,
-    roughness: 0.66,
-    metalness: 0.32,
-  }),
-  web: new THREE.MeshStandardMaterial({
-    color: 0x7197a0,
-    roughness: 0.47,
-    metalness: 0.52,
-  }),
-  eye: new THREE.MeshStandardMaterial({
-    color: 0x90e4e6,
-    roughness: 0.27,
-    metalness: 0.12,
-    side: THREE.DoubleSide,
-  }),
-};
-
 function addMesh(geometry, material, parent, position, scale) {
   const mesh = new THREE.Mesh(geometry, material);
   if (position) mesh.position.set(position[0], position[1], position[2]);
@@ -106,116 +65,147 @@ function addMesh(geometry, material, parent, position, scale) {
   return mesh;
 }
 
-function addSphere(parent, material, position, scale, segments = 20) {
-  return addMesh(
-    new THREE.SphereGeometry(1, segments, Math.max(12, Math.round(segments * 0.7))),
-    material,
-    parent,
-    position,
-    scale
-  );
+const characterStatus = document.querySelector("#character-status");
+const characters = [
+  {
+    name: "Spider-Man",
+    format: "obj",
+    x: -3.75,
+    modelPath: "./spiderman/spider-man-no-way-home-suit-aka-peter-parker/source/untitled/",
+    texturePath: "./spiderman/spider-man-no-way-home-suit-aka-peter-parker/source/untitled/",
+    file: "untitled.obj",
+  },
+  {
+    name: "Doctor Octopus",
+    format: "fbx",
+    x: -1.25,
+    modelPath: "./doc-oc/source/Doctor Octopus No Way Home/Doctor Octopus NWH FF/",
+    texturePath: "./doc-oc/source/Doctor Octopus No Way Home/Doctor Octopus NWH FF/",
+    file: "doc ock no way home.fbx",
+  },
+  {
+    name: "Electro",
+    format: "fbx",
+    x: 1.25,
+    modelPath: "./electro/source/",
+    texturePath: "./electro/textures/",
+    textureAliases: {
+      "body.vtf.tga": "body_vtf.png",
+      "extra.vtf.tga": "extra_vtf.png",
+      "skinextra.vtf.tga": "skinextra_vtf.png",
+      "wire.vtf.tga": "wire_vtf.png",
+    },
+    file: "Jamie Fox aka Electro NWH.fbx",
+  },
+  {
+    name: "Green Goblin",
+    format: "fbx",
+    x: 3.75,
+    modelPath: "./goblin/source/green_goblin_nwh_ff_by_ssingh511_df3inhx/Green Goblin NWH FF/",
+    texturePath: "./goblin/source/green_goblin_nwh_ff_by_ssingh511_df3inhx/Green Goblin NWH FF/",
+    file: "sv_greengoblin01_S03.fbx",
+  },
+];
+
+function createCharacterManager(texturePath, textureAliases = {}) {
+  const manager = new THREE.LoadingManager();
+  manager.setURLModifier((url) => {
+    const cleanUrl = url.split("?")[0];
+    const filename = decodeURIComponent(cleanUrl.split(/[\\/]/).pop());
+    if (/\.(png|jpe?g|tga|dds)$/i.test(filename)) {
+      const textureName = textureAliases[filename.toLowerCase()] || filename;
+      return `${texturePath}${encodeURIComponent(textureName)}`;
+    }
+    return url;
+  });
+  return manager;
 }
 
-function addLine(parent, points, material, radius = 0.008, segments = 18) {
-  const curve = new THREE.CatmullRomCurve3(
-    points.map((point) => new THREE.Vector3(point[0], point[1], point[2]))
-  );
-  const mesh = new THREE.Mesh(
-    new THREE.TubeGeometry(curve, segments, radius, 5, false),
-    material
-  );
-  mesh.castShadow = false;
-  parent.add(mesh);
-  return mesh;
+function placeCharacter(model, character) {
+  model.name = character.name;
+  model.rotation.y = 0.45;
+  model.updateMatrixWorld(true);
+
+  const bounds = new THREE.Box3().setFromObject(model);
+  const size = bounds.getSize(new THREE.Vector3());
+  if (size.y <= 0 || size.x <= 0) {
+    throw new Error(`${character.name} has empty or invalid model bounds`);
+  }
+
+  model.scale.multiplyScalar(Math.min(3 / size.y, 2.2 / size.x));
+  model.updateMatrixWorld(true);
+  const scaledBounds = new THREE.Box3().setFromObject(model);
+  model.position.x += character.x - (scaledBounds.min.x + scaledBounds.max.x) / 2;
+  model.position.y -= scaledBounds.min.y;
+  model.position.z = 2.8 - (scaledBounds.min.z + scaledBounds.max.z) / 2;
+  model.traverse((child) => {
+    if (child.isMesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+    }
+  });
+  scene.add(model);
 }
 
-function addLimb(parent, start, end, radius, material) {
-  const from = new THREE.Vector3(start[0], start[1], start[2]);
-  const to = new THREE.Vector3(end[0], end[1], end[2]);
-  const direction = new THREE.Vector3().subVectors(to, from);
-  const limb = addMesh(
-    new THREE.CylinderGeometry(radius * 0.82, radius, direction.length(), 12, 1),
-    material,
-    parent,
-    from.clone().add(to).multiplyScalar(0.5).toArray()
-  );
-  limb.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
-  addSphere(parent, material, start, [radius, radius, radius], 14);
-  addSphere(parent, material, end, [radius * 0.84, radius * 0.84, radius * 0.84], 14);
-  return limb;
+function updateCharacterStatus() {
+  const ready = characters.filter((character) => character.status === "ready").length;
+  const loading = characters.some((character) => character.status === "loading");
+  const failed = characters.filter((character) => character.status === "failed");
+  characterStatus.textContent = failed.length
+    ? `${ready} / ${characters.length} READY · ${failed.length} FAILED`
+    : loading
+      ? `${ready} / ${characters.length} LOADING`
+      : `${ready} / ${characters.length} READY`;
+  characterStatus.title = failed
+    .map((character) => `${character.name}: ${character.error}`)
+    .join("\n");
 }
 
-function createHero() {
-  const character = new THREE.Group();
-  character.position.x = 0.55;
-  character.name = "The lone courier";
-  scene.add(character);
+characters.forEach((character) => {
+  character.status = "loading";
+  const manager = createCharacterManager(character.texturePath, character.textureAliases);
+  const onLoaded = (model) => {
+    try {
+      placeCharacter(model, character);
+      character.status = "ready";
+    } catch (error) {
+      console.error(`Could not place ${character.name}`, error);
+      character.status = "failed";
+      character.error = error.message || String(error);
+    }
+    updateCharacterStatus();
+  };
+  const onError = (error) => {
+    console.error(`Could not load ${character.name}`, error);
+    character.status = "failed";
+    character.error = error && error.message
+      ? error.message
+      : error && error.target
+        ? `${error.target.status || ""} ${error.target.statusText || error.type || ""}`.trim()
+        : String(error || "Unknown loading error");
+    updateCharacterStatus();
+  };
 
-  // The silhouette is deliberately graphic and simplified so it reads clearly
-  // in the wide establishing shot as well as in a close camera move.
-  addSphere(character, materials.suitBlue, [0, 1.83, 0], [0.47, 0.69, 0.32], 32);
-  addSphere(character, materials.suitRed, [0, 2.03, 0.236], [0.335, 0.48, 0.115], 28);
-  addSphere(character, materials.suitRedLight, [0, 2.35, 0.18], [0.33, 0.19, 0.15], 20);
-  addSphere(character, materials.suitDark, [0, 1.45, 0.01], [0.42, 0.19, 0.31], 20);
-
-  const belt = addMesh(
-    new THREE.CylinderGeometry(0.405, 0.405, 0.105, 28),
-    materials.suitDark,
-    character,
-    [0, 1.48, 0]
-  );
-  belt.scale.z = 0.76;
-
-  addLimb(character, [-0.22, 1.37, 0], [-0.3, 0.72, 0], 0.17, materials.suitBlue);
-  addLimb(character, [0.22, 1.37, 0], [0.29, 0.72, 0], 0.17, materials.suitBlue);
-  addSphere(character, materials.suitRed, [-0.3, 0.34, 0.055], [0.18, 0.34, 0.2], 18);
-  addSphere(character, materials.suitRed, [0.29, 0.34, 0.055], [0.18, 0.34, 0.2], 18);
-  addMesh(
-    new THREE.BoxGeometry(0.33, 0.18, 0.47),
-    materials.suitDark,
-    character,
-    [-0.3, 0.12, 0.105]
-  );
-  addMesh(
-    new THREE.BoxGeometry(0.33, 0.18, 0.47),
-    materials.suitDark,
-    character,
-    [0.29, 0.12, 0.105]
-  );
-
-  addSphere(character, materials.suitRed, [-0.42, 2.25, 0], [0.2, 0.21, 0.23], 18);
-  addSphere(character, materials.suitRed, [0.42, 2.25, 0], [0.2, 0.21, 0.23], 18);
-  addLimb(character, [-0.46, 2.2, 0], [-0.58, 1.57, 0.02], 0.145, materials.suitBlue);
-  addLimb(character, [0.46, 2.2, 0], [0.7, 1.75, 0.07], 0.145, materials.suitBlue);
-  addLimb(character, [-0.58, 1.57, 0.02], [-0.61, 1.14, 0.16], 0.12, materials.suitRed);
-  addLimb(character, [0.7, 1.75, 0.07], [0.52, 1.39, 0.2], 0.12, materials.suitRed);
-  addSphere(character, materials.suitRed, [-0.61, 1.02, 0.16], [0.12, 0.16, 0.115], 16);
-  addSphere(character, materials.suitRed, [0.52, 1.27, 0.2], [0.12, 0.16, 0.115], 16);
-
-  addSphere(character, materials.suitRed, [0, 2.92, 0], [0.32, 0.39, 0.29], 32);
-  addSphere(character, materials.suitDark, [0, 2.96, 0.19], [0.255, 0.14, 0.14], 24);
-  addSphere(character, materials.eye, [0, 2.97, 0.3], [0.19, 0.038, 0.052], 24);
-
-  addLine(
-    character,
-    [
-      [-0.3, 2.27, 0.29],
-      [0, 2.22, 0.36],
-      [0.3, 2.27, 0.29],
-    ],
-    materials.web,
-    0.014,
-    10
-  );
-  addSphere(character, materials.suitRedLight, [0, 2.09, 0.35], [0.055, 0.085, 0.024], 12);
-
-  const shoulderGlow = new THREE.PointLight(0x4eb7dc, 0.22, 3.5);
-  shoulderGlow.position.set(-0.9, 2.7, 0.8);
-  character.add(shoulderGlow);
-  return character;
-}
-
-const hero = createHero();
+  try {
+    if (character.format === "fbx") {
+      new THREE.FBXLoader(manager)
+        .setPath(character.modelPath)
+        .load(character.file, onLoaded, undefined, onError);
+    } else {
+      const materialLoader = new THREE.MTLLoader(manager).setPath(character.modelPath);
+      materialLoader.load("untitled.mtl", (materials) => {
+        materials.preload();
+        new THREE.OBJLoader(manager)
+          .setPath(character.modelPath)
+          .setMaterials(materials)
+          .load(character.file, onLoaded, undefined, onError);
+      }, undefined, onError);
+    }
+  } catch (error) {
+    onError(error);
+  }
+});
+updateCharacterStatus();
 
 function createCity() {
   const buildingMaterial = new THREE.MeshStandardMaterial({
@@ -590,9 +580,6 @@ function animateRain(delta) {
 function render() {
   requestAnimationFrame(render);
   const delta = Math.min(clock.getDelta(), 0.05);
-  const elapsed = clock.elapsedTime;
-  hero.position.y = Math.sin(elapsed * 1.25) * 0.025;
-  hero.rotation.y = Math.sin(elapsed * 0.34) * 0.035;
   animateCamera(delta);
   animateRain(delta);
   controls.update();

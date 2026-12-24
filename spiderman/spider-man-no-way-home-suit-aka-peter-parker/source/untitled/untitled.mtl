@@ -1,0 +1,73 @@
+# Blender MTL File: 'None'
+# Material Count: 6
+
+newmtl Material.002
+Ns 225.000000
+Ka 1.000000 1.000000 1.000000
+Kd 0.800000 0.800000 0.800000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.450000
+d 1.000000
+illum 2
+map_Bump Spidey_upperbody_Normal.png
+map_Kd Spidey_upperbody_BaseColor.png
+map_Ks Spidey_upperbody_MS.png
+
+newmtl Material.004
+Ns 857.982516
+Ka 1.000000 1.000000 1.000000
+Kd 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.450000
+d 1.000000
+illum 2
+
+newmtl Material.005
+Ns 225.000000
+Ka 1.000000 1.000000 1.000000
+Kd 0.800000 0.800000 0.800000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.450000
+d 1.000000
+illum 2
+map_Bump G:\\3D\\3D model\\nvh suit spider man\\spider_man_integrated_suit___nwh_app_by_mann53_dewj0uw\\Spider-Man Integrated Suit - NWH APP\\Textures\\Spidey_head_Normal.png
+map_Kd Spidey_head_BaseColor.png
+map_Ks Spidey_head_MS.png
+
+newmtl Material.007
+Ns 225.000000
+Ka 1.000000 1.000000 1.000000
+Kd 0.800000 0.800000 0.800000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.450000
+d 1.000000
+illum 2
+map_Bump G:\\3D\\3D model\\nvh suit spider man\\spider_man_integrated_suit___nwh_app_by_mann53_dewj0uw\\Spider-Man Integrated Suit - NWH APP\\Textures\\Spidey_lowerbody_Normal.png
+map_Kd G:\\3D\\3D model\\nvh suit spider man\\spider_man_integrated_suit___nwh_app_by_mann53_dewj0uw\\Spider-Man Integrated Suit - NWH APP\\Textures\\Spidey_lowerbody_BaseColor.png
+map_Ks G:\\3D\\3D model\\nvh suit spider man\\spider_man_integrated_suit___nwh_app_by_mann53_dewj0uw\\Spider-Man Integrated Suit - NWH APP\\Textures\\Spidey_lowerbody_MS.png
+
+newmtl default.001
+Ns 225.000000
+Ka 1.000000 1.000000 1.000000
+Kd 0.224264 0.153476 0.051196
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.450000
+d 1.000000
+illum 2
+map_Bump G:\\3D\\3D model\\nvh suit spider man\\spider_man_integrated_suit___nwh_app_by_mann53_dewj0uw\\Spider-Man Integrated Suit - NWH APP\\Textures\\Spidey_Web_Normal #7.png
+
+newmtl material_0.001
+Ns 0.000000
+Ka 1.000000 1.000000 1.000000
+Kd 1.000000 1.000000 1.000000
+Ks 0.000000 0.000000 0.000000
+Ke 0.000000 0.000000 0.000000
+Ni 1.450000
+d 1.000000
+illum 1
+map_Kd model.png
