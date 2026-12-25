@@ -1,15 +1,15 @@
 // Camera defaults and shot presets are intentionally kept together so they are
 // easy to tweak without hunting through the scene setup.
 const CAMERA_DEFAULTS = {
-  position: new THREE.Vector3(6.2, 3.7, 10.5),
-  target: new THREE.Vector3(0, 1.75, 0),
-  fov: 42,
+  position: new THREE.Vector3(12.5, 7.5, 14.5),
+  target: new THREE.Vector3(-1, 1.2, 1),
+  fov: 45,
 };
 
 const SHOTS = {
-  wide: { position: [6.2, 3.7, 10.5], target: [0, 1.75, 0], fov: 42 },
-  portrait: { position: [2.7, 2.7, 7.3], target: [-0.3, 2.1, 0], fov: 34 },
-  profile: { position: [8.5, 2.9, 0.5], target: [-0.2, 1.9, 0], fov: 39 },
+  wide: { position: [12.5, 7.5, 14.5], target: [-1, 1.2, 1], fov: 45 },
+  portrait: { position: [-0.8, 3.3, 5.5], target: [-0.7, 1.2, -1.8], fov: 38 },
+  profile: { position: [-7.8, 3.2, 8.2], target: [-5.9, 1.1, 6.3], fov: 38 },
   reset: {
     position: CAMERA_DEFAULTS.position.toArray(),
     target: CAMERA_DEFAULTS.target.toArray(),
@@ -70,7 +70,7 @@ const characters = [
   {
     name: "Spider-Man",
     format: "obj",
-    x: -3.75,
+    position: [-1.4, -1.3047622442245483, -1.35],
     modelPath: "./spiderman/spider-man-no-way-home-suit-aka-peter-parker/source/untitled/",
     texturePath: "./spiderman/spider-man-no-way-home-suit-aka-peter-parker/source/untitled/",
     file: "untitled.obj",
@@ -78,7 +78,7 @@ const characters = [
   {
     name: "Doctor Octopus",
     format: "fbx",
-    x: -1.25,
+    position: [-0.45, -1.3047622442245483, -1.35],
     modelPath: "./doc-oc/source/Doctor Octopus No Way Home/Doctor Octopus NWH FF/",
     texturePath: "./doc-oc/source/Doctor Octopus No Way Home/Doctor Octopus NWH FF/",
     file: "doc ock no way home.fbx",
@@ -86,7 +86,7 @@ const characters = [
   {
     name: "Electro",
     format: "fbx",
-    x: 1.25,
+    position: [-5.9, -1.3047622442245483, 6.3],
     modelPath: "./electro/source/",
     texturePath: "./electro/textures/",
     textureAliases: {
@@ -98,9 +98,9 @@ const characters = [
     file: "Jamie Fox aka Electro NWH.fbx",
   },
   {
-    name: "Green Goblin",
+    name: "Norman Osborn",
     format: "fbx",
-    x: 3.75,
+    position: [0.5, -1.3047622442245483, -1.35],
     modelPath: "./goblin/source/green_goblin_nwh_ff_by_ssingh511_df3inhx/Green Goblin NWH FF/",
     texturePath: "./goblin/source/green_goblin_nwh_ff_by_ssingh511_df3inhx/Green Goblin NWH FF/",
     file: "sv_greengoblin01_S03.fbx",
@@ -135,9 +135,15 @@ function placeCharacter(model, character) {
   model.scale.multiplyScalar(Math.min(3 / size.y, 2.2 / size.x));
   model.updateMatrixWorld(true);
   const scaledBounds = new THREE.Box3().setFromObject(model);
-  model.position.x += character.x - (scaledBounds.min.x + scaledBounds.max.x) / 2;
-  model.position.y -= scaledBounds.min.y;
-  model.position.z = 2.8 - (scaledBounds.min.z + scaledBounds.max.z) / 2;
+  if (character.position) {
+    model.position.x += character.position[0] - (scaledBounds.min.x + scaledBounds.max.x) / 2;
+    model.position.y += character.position[1] - scaledBounds.min.y;
+    model.position.z += character.position[2] - (scaledBounds.min.z + scaledBounds.max.z) / 2;
+  } else {
+    model.position.x += character.x - (scaledBounds.min.x + scaledBounds.max.x) / 2;
+    model.position.y -= scaledBounds.min.y;
+    model.position.z = 2.8 - (scaledBounds.min.z + scaledBounds.max.z) / 2;
+  }
   model.traverse((child) => {
     if (child.isMesh) {
       child.castShadow = true;
@@ -207,6 +213,36 @@ characters.forEach((character) => {
 });
 updateCharacterStatus();
 
+function loadHouse() {
+  new THREE.GLTFLoader().load(
+    "./House/house.glb",
+    (gltf) => {
+      const house = gltf.scene;
+      house.name = "House";
+      house.traverse((child) => {
+        if (!child.isMesh) return;
+        child.castShadow = true;
+        child.receiveShadow = true;
+      });
+      scene.add(house);
+      updateHouseStatus(true);
+    },
+    undefined,
+    (error) => {
+      console.error("Could not load the house GLB", error);
+      updateHouseStatus(false);
+    }
+  );
+}
+
+function updateHouseStatus(loaded) {
+  if (loaded) {
+    characterStatus.title = "House scene loaded from the GLB export";
+  } else {
+    characterStatus.textContent = "HOUSE FAILED";
+  }
+}
+
 function createCity() {
   const buildingMaterial = new THREE.MeshStandardMaterial({
     color: 0x101d30,
@@ -271,7 +307,7 @@ function createCity() {
   scene.add(sign);
 }
 
-createCity();
+loadHouse();
 
 function createStreet() {
   const ground = new THREE.Mesh(
@@ -338,7 +374,6 @@ function createStreet() {
   });
 }
 
-createStreet();
 
 function createAtmosphere() {
   scene.add(new THREE.HemisphereLight(0x8db7e2, 0x0a0c12, 0.5));
@@ -517,13 +552,12 @@ playButton.addEventListener("click", () => {
     startFov: camera.fov,
     path: new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(6.2, 3.7, 10.5),
-        new THREE.Vector3(9.2, 3.25, 3.5),
-        new THREE.Vector3(5.2, 2.8, -5.2),
-        new THREE.Vector3(-3.2, 2.65, -7.8),
-        new THREE.Vector3(-8.1, 3.3, -0.5),
-        new THREE.Vector3(-5.4, 4.4, 7.4),
-        new THREE.Vector3(6.2, 3.7, 10.5),
+        new THREE.Vector3(12.5, 7.5, 14.5),
+        new THREE.Vector3(6.5, 4.2, 7.5),
+        new THREE.Vector3(-0.8, 3.3, 4.5),
+        new THREE.Vector3(-0.8, 3.1, -5.5),
+        new THREE.Vector3(-7.8, 3.2, 7.8),
+        new THREE.Vector3(12.5, 7.5, 14.5),
       ],
       false,
       "centripetal"
