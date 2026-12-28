@@ -66,44 +66,39 @@ function addMesh(geometry, material, parent, position, scale) {
 }
 
 const characterStatus = document.querySelector("#character-status");
+// Change each character's position below with [X, Y, Z] coordinates.
 const characters = [
   {
     name: "Spider-Man",
-    format: "obj",
-    position: [-1.4, -1.3047622442245483, -1.35],
+    format: "glb",
+    position: [13, -1.3047622442245483, -1.35],
     modelPath: "./spiderman/spider-man-no-way-home-suit-aka-peter-parker/source/untitled/",
     texturePath: "./spiderman/spider-man-no-way-home-suit-aka-peter-parker/source/untitled/",
-    file: "untitled.obj",
+    file: "spiderman_rigged.glb",
   },
   {
     name: "Doctor Octopus",
-    format: "fbx",
-    position: [-0.45, -1.3047622442245483, -1.35],
-    modelPath: "./doc-oc/source/Doctor Octopus No Way Home/Doctor Octopus NWH FF/",
-    texturePath: "./doc-oc/source/Doctor Octopus No Way Home/Doctor Octopus NWH FF/",
-    file: "doc ock no way home.fbx",
+    format: "glb",
+    position: [15, -1.3047622442245483, -1.35],
+    modelPath: "./characters_glb/",
+    texturePath: "./characters_glb/",
+    file: "doc_ock.glb",
   },
   {
     name: "Electro",
-    format: "fbx",
+    format: "glb",
     position: [-5.9, -1.3047622442245483, 6.3],
-    modelPath: "./electro/source/",
-    texturePath: "./electro/textures/",
-    textureAliases: {
-      "body.vtf.tga": "body_vtf.png",
-      "extra.vtf.tga": "extra_vtf.png",
-      "skinextra.vtf.tga": "skinextra_vtf.png",
-      "wire.vtf.tga": "wire_vtf.png",
-    },
-    file: "Jamie Fox aka Electro NWH.fbx",
+    modelPath: "./characters_glb/",
+    texturePath: "./characters_glb/",
+    file: "electro.glb",
   },
   {
     name: "Norman Osborn",
-    format: "fbx",
-    position: [0.5, -1.3047622442245483, -1.35],
-    modelPath: "./goblin/source/green_goblin_nwh_ff_by_ssingh511_df3inhx/Green Goblin NWH FF/",
-    texturePath: "./goblin/source/green_goblin_nwh_ff_by_ssingh511_df3inhx/Green Goblin NWH FF/",
-    file: "sv_greengoblin01_S03.fbx",
+    format: "glb",
+    position: [15, -1.3047622442245483, -1.35],
+    modelPath: "./characters_glb/",
+    texturePath: "./characters_glb/",
+    file: "green_goblin.glb",
   },
 ];
 
@@ -193,7 +188,14 @@ characters.forEach((character) => {
   };
 
   try {
-    if (character.format === "fbx") {
+    if (character.format === "glb") {
+      new THREE.GLTFLoader(manager).load(
+        `${character.modelPath}${character.file}`,
+        (gltf) => onLoaded(gltf.scene),
+        undefined,
+        onError
+      );
+    } else if (character.format === "fbx") {
       new THREE.FBXLoader(manager)
         .setPath(character.modelPath)
         .load(character.file, onLoaded, undefined, onError);
@@ -213,12 +215,18 @@ characters.forEach((character) => {
 });
 updateCharacterStatus();
 
+const HOUSE_SCALE = 1.5;
+// Change these coordinates to move the house: X = left/right, Y = up/down, Z = forward/back.
+const HOUSE_POSITION = [0, 0, 0];
+
 function loadHouse() {
   new THREE.GLTFLoader().load(
     "./House/house.glb",
     (gltf) => {
       const house = gltf.scene;
       house.name = "House";
+      house.scale.setScalar(HOUSE_SCALE);
+      house.position.set(HOUSE_POSITION[0], HOUSE_POSITION[1], HOUSE_POSITION[2]);
       house.traverse((child) => {
         if (!child.isMesh) return;
         child.castShadow = true;
