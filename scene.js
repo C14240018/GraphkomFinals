@@ -1,20 +1,7 @@
-// Camera defaults and shot presets are intentionally kept together so they are
-// easy to tweak without hunting through the scene setup.
 const CAMERA_DEFAULTS = {
   position: new THREE.Vector3(12.5, 7.5, 14.5),
   target: new THREE.Vector3(-1, 1.2, 1),
   fov: 45,
-};
-
-const SHOTS = {
-  wide: { position: [12.5, 7.5, 14.5], target: [-1, 1.2, 1], fov: 45 },
-  portrait: { position: [-0.8, 3.3, 5.5], target: [-0.7, 1.2, -1.8], fov: 38 },
-  profile: { position: [-7.8, 3.2, 8.2], target: [-5.9, 1.1, 6.3], fov: 38 },
-  reset: {
-    position: CAMERA_DEFAULTS.position.toArray(),
-    target: CAMERA_DEFAULTS.target.toArray(),
-    fov: CAMERA_DEFAULTS.fov,
-  },
 };
 
 const container = document.querySelector("#scene");
@@ -29,6 +16,7 @@ const camera = new THREE.PerspectiveCamera(
   100
 );
 camera.position.copy(CAMERA_DEFAULTS.position);
+camera.lookAt(CAMERA_DEFAULTS.target);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -40,20 +28,24 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 container.appendChild(renderer.domElement);
 
-const controls = new THREE.OrbitControls(camera, renderer.domElement);
-controls.target.copy(CAMERA_DEFAULTS.target);
-controls.enableDamping = true;
-controls.dampingFactor = 0.055;
-controls.minDistance = 3.5;
-controls.maxDistance = 18;
-controls.minPolarAngle = 0.28;
-controls.maxPolarAngle = Math.PI * 0.49;
-controls.enablePan = true;
-
 const clock = new THREE.Clock();
-let cameraTransition = null;
-let cameraTour = null;
 let rainPositions;
+const orbitTarget = CAMERA_DEFAULTS.target.clone();
+let orbitingCharacter = false;
+const cameraOffset = camera.position.clone().sub(orbitTarget);
+let cameraDistance = cameraOffset.length();
+let cameraYaw = Math.atan2(cameraOffset.x, cameraOffset.z);
+let cameraPitch = Math.asin(cameraOffset.y / cameraDistance);
+let cameraRoll = 0;
+const pressedKeys = new Set();
+const CAMERA_MOVE_SPEED = 6;
+const CAMERA_ROTATION_SPEED = 0.35;
+const CAMERA_FAST_MULTIPLIER = 4;
+const CAMERA_MOUSE_SENSITIVITY = 0.0035;
+const CAMERA_ZOOM_STEP = 1.2;
+const CAMERA_ZOOM_SPEED = 6;
+const CAMERA_MIN_DISTANCE = 3.5;
+const CAMERA_MAX_DISTANCE = 18;
 
 function addMesh(geometry, material, parent, position, scale) {
   const mesh = new THREE.Mesh(geometry, material);
@@ -65,7 +57,6 @@ function addMesh(geometry, material, parent, position, scale) {
   return mesh;
 }
 
-const characterStatus = document.querySelector("#character-status");
 // Change each character's position below with [X, Y, Z] coordinates.
 const characters = [
   {
@@ -145,46 +136,21 @@ function placeCharacter(model, character) {
       child.receiveShadow = true;
     }
   });
+  character.model = model;
   scene.add(model);
 }
 
-function updateCharacterStatus() {
-  const ready = characters.filter((character) => character.status === "ready").length;
-  const loading = characters.some((character) => character.status === "loading");
-  const failed = characters.filter((character) => character.status === "failed");
-  characterStatus.textContent = failed.length
-    ? `${ready} / ${characters.length} READY · ${failed.length} FAILED`
-    : loading
-      ? `${ready} / ${characters.length} LOADING`
-      : `${ready} / ${characters.length} READY`;
-  characterStatus.title = failed
-    .map((character) => `${character.name}: ${character.error}`)
-    .join("\n");
-}
-
 characters.forEach((character) => {
-  character.status = "loading";
   const manager = createCharacterManager(character.texturePath, character.textureAliases);
   const onLoaded = (model) => {
     try {
       placeCharacter(model, character);
-      character.status = "ready";
     } catch (error) {
       console.error(`Could not place ${character.name}`, error);
-      character.status = "failed";
-      character.error = error.message || String(error);
     }
-    updateCharacterStatus();
   };
   const onError = (error) => {
     console.error(`Could not load ${character.name}`, error);
-    character.status = "failed";
-    character.error = error && error.message
-      ? error.message
-      : error && error.target
-        ? `${error.target.status || ""} ${error.target.statusText || error.type || ""}`.trim()
-        : String(error || "Unknown loading error");
-    updateCharacterStatus();
   };
 
   try {
@@ -213,7 +179,6 @@ characters.forEach((character) => {
     onError(error);
   }
 });
-updateCharacterStatus();
 
 const HOUSE_SCALE = 1.5;
 // Change these coordinates to move the house: X = left/right, Y = up/down, Z = forward/back.
@@ -233,22 +198,12 @@ function loadHouse() {
         child.receiveShadow = true;
       });
       scene.add(house);
-      updateHouseStatus(true);
     },
     undefined,
     (error) => {
       console.error("Could not load the house GLB", error);
-      updateHouseStatus(false);
     }
   );
-}
-
-function updateHouseStatus(loaded) {
-  if (loaded) {
-    characterStatus.title = "House scene loaded from the GLB export";
-  } else {
-    characterStatus.textContent = "HOUSE FAILED";
-  }
 }
 
 function createCity() {
@@ -453,158 +408,195 @@ function createAtmosphere() {
 
 createAtmosphere();
 
-const sliders = {
-  x: document.querySelector("#camera-x"),
-  y: document.querySelector("#camera-y"),
-  z: document.querySelector("#camera-z"),
-  fov: document.querySelector("#camera-fov"),
-};
-const outputs = {
-  x: document.querySelector("#camera-x-value"),
-  y: document.querySelector("#camera-y-value"),
-  z: document.querySelector("#camera-z-value"),
-  fov: document.querySelector("#camera-fov-value"),
-};
-const shotButtons = [...document.querySelectorAll("[data-shot]")];
-const playButton = document.querySelector("#play-shot");
-const playLabel = playButton.querySelector(".play-label");
-const playIcon = playButton.querySelector(".play-icon");
-
-function updateCameraReadout() {
-  ["x", "y", "z"].forEach((axis) => {
-    const value = camera.position[axis];
-    sliders[axis].value = String(value);
-    outputs[axis].value = value.toFixed(1);
-    outputs[axis].textContent = value.toFixed(1);
-  });
-  sliders.fov.value = String(camera.fov);
-  outputs.fov.value = `${Math.round(camera.fov)}°`;
-  outputs.fov.textContent = `${Math.round(camera.fov)}°`;
+function updateCameraOrientation() {
+  const horizontalDistance = cameraDistance * Math.cos(cameraPitch);
+  camera.position.set(
+    orbitTarget.x + Math.sin(cameraYaw) * horizontalDistance,
+    orbitTarget.y + Math.sin(cameraPitch) * cameraDistance,
+    orbitTarget.z + Math.cos(cameraYaw) * horizontalDistance
+  );
+  camera.up.set(0, 1, 0);
+  const forward = orbitTarget.clone().sub(camera.position).normalize();
+  camera.up.applyAxisAngle(forward, cameraRoll);
+  camera.lookAt(orbitTarget);
 }
 
-function updateActiveShot(name) {
-  shotButtons.forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.shot === name));
-  });
+function getMovementMultiplier() {
+  return pressedKeys.has("shift") ? CAMERA_FAST_MULTIPLIER : 1;
 }
 
-function stopCameraTour() {
-  cameraTour = null;
-  controls.enabled = true;
-  playButton.setAttribute("aria-pressed", "false");
-  playLabel.textContent = "Play camera move";
-  playIcon.innerHTML = "&#9654;";
+function zoomCamera(amount, multiplier = getMovementMultiplier()) {
+  cameraDistance = THREE.MathUtils.clamp(
+    cameraDistance + amount * multiplier,
+    CAMERA_MIN_DISTANCE,
+    CAMERA_MAX_DISTANCE
+  );
+  updateCameraOrientation();
 }
 
-function stopCameraTransition() {
-  cameraTransition = null;
-}
-
-function moveToShot(name) {
-  const shot = SHOTS[name];
-  if (!shot) return;
-  stopCameraTour();
-  const targetPosition = new THREE.Vector3(...shot.position);
-  const targetLookAt = new THREE.Vector3(...shot.target);
-  cameraTransition = {
-    startPosition: camera.position.clone(),
-    endPosition: targetPosition,
-    startTarget: controls.target.clone(),
-    endTarget: targetLookAt,
-    startFov: camera.fov,
-    endFov: shot.fov,
-    elapsed: 0,
-    duration: 0.85,
-  };
-  updateActiveShot(name);
-}
-
-shotButtons.forEach((button) => {
-  button.addEventListener("click", () => moveToShot(button.dataset.shot));
-});
-
-Object.entries(sliders).forEach(([axis, slider]) => {
-  slider.addEventListener("input", () => {
-    stopCameraTour();
-    stopCameraTransition();
-    if (axis === "fov") {
-      camera.fov = Number(slider.value);
-      camera.updateProjectionMatrix();
-    } else {
-      camera.position[axis] = Number(slider.value);
-      camera.lookAt(controls.target);
-      controls.update();
+function focusCharacter() {
+  const raycaster = new THREE.Raycaster();
+  raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+  const models = characters.filter((character) => character.model).map((character) => character.model);
+  const intersection = raycaster.intersectObjects(models, true)[0];
+  let targetCharacter;
+  if (intersection) {
+    let modelRoot = intersection.object;
+    while (modelRoot.parent && modelRoot.parent !== scene) {
+      modelRoot = modelRoot.parent;
     }
-    updateActiveShot("");
-    updateCameraReadout();
-  });
+    targetCharacter = characters.find((character) => character.model === modelRoot);
+  } else {
+    const candidates = characters
+      .filter((character) => character.model)
+      .map((character) => {
+        const bounds = new THREE.Box3().setFromObject(character.model);
+        const center = bounds.getCenter(new THREE.Vector3()).project(camera);
+        return { character, center, distance: Math.hypot(center.x, center.y) };
+      })
+      .filter(({ center, distance }) => center.z >= -1 && center.z <= 1 && distance <= 0.35)
+      .sort((a, b) => a.distance - b.distance);
+    targetCharacter = candidates.length ? candidates[0].character : null;
+  }
+
+  if (!targetCharacter) return;
+  const bounds = new THREE.Box3().setFromObject(targetCharacter.model);
+  orbitTarget.copy(bounds.getCenter(new THREE.Vector3()));
+  orbitingCharacter = true;
+  const offset = camera.position.clone().sub(orbitTarget);
+  cameraDistance = offset.length();
+  cameraYaw = Math.atan2(offset.x, offset.z);
+  cameraPitch = THREE.MathUtils.clamp(
+    Math.asin(offset.y / cameraDistance),
+    -Math.PI * 0.47,
+    Math.PI * 0.47
+  );
+  updateCameraOrientation();
+}
+
+function isEditableTarget(target) {
+  return target instanceof HTMLElement
+    && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+}
+
+const mouseDrag = { pointerId: null, button: null, x: 0, y: 0 };
+renderer.domElement.style.touchAction = "none";
+
+renderer.domElement.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+  event.preventDefault();
+  mouseDrag.pointerId = event.pointerId;
+  mouseDrag.button = event.button;
+  mouseDrag.x = event.clientX;
+  mouseDrag.y = event.clientY;
+  renderer.domElement.setPointerCapture(event.pointerId);
 });
 
-controls.addEventListener("start", () => {
-  stopCameraTransition();
-  if (cameraTour) stopCameraTour();
-  updateActiveShot("");
-});
-controls.addEventListener("change", updateCameraReadout);
+renderer.domElement.addEventListener("pointermove", (event) => {
+  if (event.pointerId !== mouseDrag.pointerId) return;
+  const deltaX = event.clientX - mouseDrag.x;
+  const deltaY = event.clientY - mouseDrag.y;
+  mouseDrag.x = event.clientX;
+  mouseDrag.y = event.clientY;
+  const fastMultiplier = event.shiftKey ? CAMERA_FAST_MULTIPLIER : 1;
 
-playButton.addEventListener("click", () => {
-  if (cameraTour) {
-    stopCameraTour();
+  if (mouseDrag.button === 0) {
+    cameraYaw -= deltaX * CAMERA_MOUSE_SENSITIVITY * fastMultiplier;
+    cameraPitch = THREE.MathUtils.clamp(
+      cameraPitch + deltaY * CAMERA_MOUSE_SENSITIVITY * fastMultiplier,
+      -Math.PI * 0.47,
+      Math.PI * 0.47
+    );
+    updateCameraOrientation();
+  } else {
+    orbitingCharacter = false;
+    const panSpeed = cameraDistance * CAMERA_MOUSE_SENSITIVITY * fastMultiplier;
+    const right = new THREE.Vector3(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
+    orbitTarget.addScaledVector(right, -deltaX * panSpeed);
+    orbitTarget.addScaledVector(camera.up, deltaY * panSpeed);
+    updateCameraOrientation();
+  }
+});
+
+function stopMouseDrag(event) {
+  if (event.pointerId !== mouseDrag.pointerId) return;
+  mouseDrag.pointerId = null;
+  mouseDrag.button = null;
+}
+
+renderer.domElement.addEventListener("pointerup", stopMouseDrag);
+renderer.domElement.addEventListener("pointercancel", stopMouseDrag);
+renderer.domElement.addEventListener("lostpointercapture", stopMouseDrag);
+renderer.domElement.addEventListener("contextmenu", (event) => event.preventDefault());
+
+window.addEventListener("keydown", (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey || isEditableTarget(event.target)) return;
+  if (event.key === "Shift") {
+    pressedKeys.add("shift");
     return;
   }
-  stopCameraTransition();
-  updateActiveShot("");
-  cameraTour = {
-    elapsed: 0,
-    duration: 18,
-    startFov: camera.fov,
-    path: new THREE.CatmullRomCurve3(
-      [
-        new THREE.Vector3(12.5, 7.5, 14.5),
-        new THREE.Vector3(6.5, 4.2, 7.5),
-        new THREE.Vector3(-0.8, 3.3, 4.5),
-        new THREE.Vector3(-0.8, 3.1, -5.5),
-        new THREE.Vector3(-7.8, 3.2, 7.8),
-        new THREE.Vector3(12.5, 7.5, 14.5),
-      ],
-      false,
-      "centripetal"
-    ),
-  };
-  controls.enabled = false;
-  playButton.setAttribute("aria-pressed", "true");
-  playLabel.textContent = "Pause camera move";
-  playIcon.innerHTML = "&#10074;&#10074;";
+  const key = event.key.toLowerCase();
+  if (["w", "a", "s", "d", "e", "q", "o", "p", "k", "l", "n", "m"].includes(key)) {
+    event.preventDefault();
+    pressedKeys.add(key);
+  } else if (event.code === "Digit1" || event.code === "Digit2") {
+    event.preventDefault();
+    pressedKeys.add(event.code === "Digit1" ? "zoom-in" : "zoom-out");
+  } else if (!event.repeat && key === "f") {
+    focusCharacter();
+  }
 });
 
-function animateCamera(delta) {
-  if (cameraTransition) {
-    const transition = cameraTransition;
-    transition.elapsed += delta;
-    const linear = Math.min(transition.elapsed / transition.duration, 1);
-    const eased = linear * linear * (3 - 2 * linear);
-    camera.position.lerpVectors(transition.startPosition, transition.endPosition, eased);
-    controls.target.lerpVectors(transition.startTarget, transition.endTarget, eased);
-    camera.fov = THREE.MathUtils.lerp(transition.startFov, transition.endFov, eased);
-    camera.lookAt(controls.target);
-    camera.updateProjectionMatrix();
-    if (linear >= 1) cameraTransition = null;
-    updateCameraReadout();
+window.addEventListener("keyup", (event) => {
+  if (event.code === "Digit1") pressedKeys.delete("zoom-in");
+  if (event.code === "Digit2") pressedKeys.delete("zoom-out");
+  pressedKeys.delete(event.key.toLowerCase());
+});
+
+window.addEventListener("blur", () => pressedKeys.clear());
+window.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  zoomCamera(
+    Math.sign(event.deltaY) * CAMERA_ZOOM_STEP,
+    event.shiftKey ? CAMERA_FAST_MULTIPLIER : 1
+  );
+}, { passive: false });
+
+function updateCamera(delta) {
+  const movementSpeed = CAMERA_MOVE_SPEED * getMovementMultiplier() * delta;
+  const rotationSpeed = CAMERA_ROTATION_SPEED * getMovementMultiplier();
+  const zoomSpeed = CAMERA_ZOOM_SPEED * delta;
+  if (pressedKeys.has("zoom-in")) zoomCamera(-zoomSpeed);
+  if (pressedKeys.has("zoom-out")) zoomCamera(zoomSpeed);
+  if (orbitingCharacter) {
+    if (pressedKeys.has("w")) zoomCamera(-movementSpeed);
+    if (pressedKeys.has("s")) zoomCamera(movementSpeed);
+    if (pressedKeys.has("a")) cameraYaw -= rotationSpeed * delta;
+    if (pressedKeys.has("d")) cameraYaw += rotationSpeed * delta;
+    if (pressedKeys.has("e")) cameraPitch = Math.min(cameraPitch + rotationSpeed * delta, Math.PI * 0.47);
+    if (pressedKeys.has("q")) cameraPitch = Math.max(cameraPitch - rotationSpeed * delta, -Math.PI * 0.47);
+  } else {
+    const movement = new THREE.Vector3();
+    const forward = new THREE.Vector3(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
+    const right = new THREE.Vector3(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
+    if (pressedKeys.has("w")) movement.add(forward);
+    if (pressedKeys.has("s")) movement.sub(forward);
+    if (pressedKeys.has("d")) movement.add(right);
+    if (pressedKeys.has("a")) movement.sub(right);
+    if (movement.lengthSq()) {
+      orbitTarget.addScaledVector(movement.normalize(), movementSpeed);
+    }
+    if (pressedKeys.has("e")) orbitTarget.y += movementSpeed;
+    if (pressedKeys.has("q")) orbitTarget.y -= movementSpeed;
   }
 
-  if (cameraTour) {
-    cameraTour.elapsed += delta;
-    const progress = (cameraTour.elapsed % cameraTour.duration) / cameraTour.duration;
-    cameraTour.path.getPointAt(progress, camera.position);
-    camera.lookAt(0, 1.78 + Math.sin(progress * Math.PI * 2) * 0.08, 0);
-    camera.fov = THREE.MathUtils.lerp(
-      cameraTour.startFov,
-      38 + Math.sin(progress * Math.PI * 2) * 4,
-      Math.min(progress * 3, 1)
-    );
-    camera.updateProjectionMatrix();
-    updateCameraReadout();
-  }
+  if (pressedKeys.has("o")) cameraPitch = Math.min(cameraPitch + rotationSpeed * delta, Math.PI * 0.47);
+  if (pressedKeys.has("p")) cameraPitch = Math.max(cameraPitch - rotationSpeed * delta, -Math.PI * 0.47);
+  if (pressedKeys.has("k")) cameraYaw -= rotationSpeed * delta;
+  if (pressedKeys.has("l")) cameraYaw += rotationSpeed * delta;
+  if (pressedKeys.has("n")) cameraRoll += rotationSpeed * delta;
+  if (pressedKeys.has("m")) cameraRoll -= rotationSpeed * delta;
+  updateCameraOrientation();
 }
 
 function animateRain(delta) {
@@ -622,9 +614,8 @@ function animateRain(delta) {
 function render() {
   requestAnimationFrame(render);
   const delta = Math.min(clock.getDelta(), 0.05);
-  animateCamera(delta);
+  updateCamera(delta);
   animateRain(delta);
-  controls.update();
   renderer.render(scene, camera);
 }
 
@@ -637,5 +628,4 @@ function resize() {
 }
 
 window.addEventListener("resize", resize);
-updateCameraReadout();
 render();
