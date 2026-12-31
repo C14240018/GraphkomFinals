@@ -1,6 +1,6 @@
 const CAMERA_DEFAULTS = {
-  position: new THREE.Vector3(12.5, 7.5, 14.5),
-  target: new THREE.Vector3(-1, 1.2, 1),
+  position: new THREE.Vector3(4.5, 8.5, 26.5),
+  target: new THREE.Vector3(4.5, 1.2, 2.5),
   fov: 45,
 };
 
@@ -45,7 +45,8 @@ const CAMERA_MOUSE_SENSITIVITY = 0.0035;
 const CAMERA_ZOOM_STEP = 1.2;
 const CAMERA_ZOOM_SPEED = 6;
 const CAMERA_MIN_DISTANCE = 3.5;
-const CAMERA_MAX_DISTANCE = 18;
+const CAMERA_MAX_DISTANCE = 30;
+const CAMERA_FOV_SPEED = 30;
 
 function addMesh(geometry, material, parent, position, scale) {
   const mesh = new THREE.Mesh(geometry, material);
@@ -63,33 +64,41 @@ const characters = [
     name: "Spider-Man",
     format: "glb",
     position: [13, -1.3047622442245483, -1.35],
-    modelPath: "./spiderman/spider-man-no-way-home-suit-aka-peter-parker/source/untitled/",
-    texturePath: "./spiderman/spider-man-no-way-home-suit-aka-peter-parker/source/untitled/",
-    file: "spiderman_rigged.glb",
+    modelPath: "./characters_same_size/",
+    texturePath: "./characters_same_size/",
+    file: "spiderman.glb",
   },
   {
     name: "Doctor Octopus",
     format: "glb",
-    position: [15, -1.3047622442245483, -1.35],
-    modelPath: "./characters_glb/",
-    texturePath: "./characters_glb/",
+    position: [10, -1.3047622442245483, -1.35],
+    modelPath: "./characters_same_size/",
+    texturePath: "./characters_same_size/",
     file: "doc_ock.glb",
   },
   {
     name: "Electro",
     format: "glb",
     position: [-5.9, -1.3047622442245483, 6.3],
-    modelPath: "./characters_glb/",
-    texturePath: "./characters_glb/",
+    modelPath: "./characters_same_size/",
+    texturePath: "./characters_same_size/",
     file: "electro.glb",
   },
   {
     name: "Norman Osborn",
     format: "glb",
     position: [15, -1.3047622442245483, -1.35],
-    modelPath: "./characters_glb/",
-    texturePath: "./characters_glb/",
+    modelPath: "./characters_same_size/",
+    texturePath: "./characters_same_size/",
     file: "green_goblin.glb",
+  },
+  {
+    name: "Sand Man",
+    format: "glb",
+    position: [-3.2, -1.3047622442245483, 6.3],
+    modelPath: "./characters_same_size/",
+    texturePath: "./characters_same_size/",
+    file: "sand_man.glb",
   },
 ];
 
@@ -180,30 +189,58 @@ characters.forEach((character) => {
   }
 });
 
-const HOUSE_SCALE = 1.5;
+const HOUSE_HEIGHT = 16;
 // Change these coordinates to move the house: X = left/right, Y = up/down, Z = forward/back.
 const HOUSE_POSITION = [0, 0, 0];
+const CAMERA_WALL_CLEARANCE = 0.2;
+const houseWalls = [];
 
 function loadHouse() {
   new THREE.GLTFLoader().load(
-    "./House/house.glb",
+    "./House/house2.glb",
     (gltf) => {
-      const house = gltf.scene;
-      house.name = "House";
-      house.scale.setScalar(HOUSE_SCALE);
-      house.position.set(HOUSE_POSITION[0], HOUSE_POSITION[1], HOUSE_POSITION[2]);
-      house.traverse((child) => {
-        if (!child.isMesh) return;
-        child.castShadow = true;
-        child.receiveShadow = true;
-      });
-      scene.add(house);
+      try {
+        const house = gltf.scene;
+        house.name = "House2";
+        house.updateMatrixWorld(true);
+        const bounds = new THREE.Box3().setFromObject(house);
+        const size = bounds.getSize(new THREE.Vector3());
+        if (bounds.isEmpty() || size.y <= 0) {
+          throw new Error("House2 has empty model bounds");
+        }
+        house.scale.multiplyScalar(HOUSE_HEIGHT / size.y);
+        house.updateMatrixWorld(true);
+        const scaledBounds = new THREE.Box3().setFromObject(house);
+        house.position.x += HOUSE_POSITION[0] - (scaledBounds.min.x + scaledBounds.max.x) / 2;
+        house.position.y += HOUSE_POSITION[1] - scaledBounds.min.y;
+        house.position.z += HOUSE_POSITION[2] - (scaledBounds.min.z + scaledBounds.max.z) / 2;
+        house.updateMatrixWorld(true);
+        house.traverse((child) => {
+          if (!child.isMesh) return;
+          child.castShadow = true;
+          child.receiveShadow = true;
+          const materials = Array.isArray(child.material) ? child.material : [child.material];
+          if (materials.some((material) => material && material.name.toLowerCase() === "walls")) {
+            const bounds = new THREE.Box3().setFromObject(child).expandByScalar(CAMERA_WALL_CLEARANCE);
+            houseWalls.push({ mesh: child, visible: child.visible, bounds });
+          }
+        });
+        scene.add(house);
+      } catch (error) {
+        console.error("Could not place House2", error);
+      }
     },
     undefined,
     (error) => {
-      console.error("Could not load the house GLB", error);
+      console.error("Could not load House2 GLB", error);
     }
   );
+}
+
+function updateHouseWallVisibility() {
+  houseWalls.forEach(({ mesh, visible, bounds }) => {
+    mesh.visible = visible && !bounds.containsPoint(camera.position);
+  });
 }
 
 function createCity() {
@@ -509,7 +546,6 @@ renderer.domElement.addEventListener("pointermove", (event) => {
     );
     updateCameraOrientation();
   } else {
-    orbitingCharacter = false;
     const panSpeed = cameraDistance * CAMERA_MOUSE_SENSITIVITY * fastMultiplier;
     const right = new THREE.Vector3(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
     orbitTarget.addScaledVector(right, -deltaX * panSpeed);
@@ -536,14 +572,18 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   const key = event.key.toLowerCase();
-  if (["w", "a", "s", "d", "e", "q", "o", "p", "k", "l", "n", "m"].includes(key)) {
+  if (["w", "a", "s", "d", "e", "q", "o", "p", "k", "l", "n", "m", "x", "c"].includes(key)) {
     event.preventDefault();
     pressedKeys.add(key);
   } else if (event.code === "Digit1" || event.code === "Digit2") {
     event.preventDefault();
     pressedKeys.add(event.code === "Digit1" ? "zoom-in" : "zoom-out");
   } else if (!event.repeat && key === "f") {
-    focusCharacter();
+    if (orbitingCharacter) {
+      orbitingCharacter = false;
+    } else {
+      focusCharacter();
+    }
   }
 });
 
@@ -566,6 +606,11 @@ function updateCamera(delta) {
   const movementSpeed = CAMERA_MOVE_SPEED * getMovementMultiplier() * delta;
   const rotationSpeed = CAMERA_ROTATION_SPEED * getMovementMultiplier();
   const zoomSpeed = CAMERA_ZOOM_SPEED * delta;
+  const fovDirection = Number(pressedKeys.has("c")) - Number(pressedKeys.has("x"));
+  if (fovDirection) {
+    camera.fov += fovDirection * CAMERA_FOV_SPEED * getMovementMultiplier() * delta;
+    camera.updateProjectionMatrix();
+  }
   if (pressedKeys.has("zoom-in")) zoomCamera(-zoomSpeed);
   if (pressedKeys.has("zoom-out")) zoomCamera(zoomSpeed);
   if (orbitingCharacter) {
@@ -591,7 +636,7 @@ function updateCamera(delta) {
   }
 
   if (pressedKeys.has("o")) cameraPitch = Math.min(cameraPitch + rotationSpeed * delta, Math.PI * 0.47);
-  if (pressedKeys.has("p")) cameraPitch = Math.max(cameraPitch - rotationSpeed * delta, -Math.PI * 0.47);
+  if (pressedKeys.has("p")) cameraPitch -= rotationSpeed * delta;
   if (pressedKeys.has("k")) cameraYaw -= rotationSpeed * delta;
   if (pressedKeys.has("l")) cameraYaw += rotationSpeed * delta;
   if (pressedKeys.has("n")) cameraRoll += rotationSpeed * delta;
@@ -615,6 +660,7 @@ function render() {
   requestAnimationFrame(render);
   const delta = Math.min(clock.getDelta(), 0.05);
   updateCamera(delta);
+  updateHouseWallVisibility();
   animateRain(delta);
   renderer.render(scene, camera);
 }
