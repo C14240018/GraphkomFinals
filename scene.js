@@ -63,7 +63,7 @@ const characters = [
   {
     name: "Spider-Man",
     format: "glb",
-    position: [13, -1.3047622442245483, -1.35],
+    position: [13, 0, -1.35],
     modelPath: "./characters_same_size/",
     texturePath: "./characters_same_size/",
     file: "spiderman.glb",
@@ -71,7 +71,7 @@ const characters = [
   {
     name: "Doctor Octopus",
     format: "glb",
-    position: [10, -1.3047622442245483, -1.35],
+    position: [10, 0, -1.35],
     modelPath: "./characters_same_size/",
     texturePath: "./characters_same_size/",
     file: "doc_ock.glb",
@@ -79,7 +79,7 @@ const characters = [
   {
     name: "Electro",
     format: "glb",
-    position: [-5.9, -1.3047622442245483, 6.3],
+    position: [-5.9, 0, 6.3],
     modelPath: "./characters_same_size/",
     texturePath: "./characters_same_size/",
     file: "electro.glb",
@@ -87,7 +87,7 @@ const characters = [
   {
     name: "Norman Osborn",
     format: "glb",
-    position: [15, -1.3047622442245483, -1.35],
+    position: [15, 0, -1.35],
     modelPath: "./characters_same_size/",
     texturePath: "./characters_same_size/",
     file: "green_goblin.glb",
@@ -95,11 +95,19 @@ const characters = [
   {
     name: "Sand Man",
     format: "glb",
-    position: [-3.2, -1.3047622442245483, 6.3],
+    position: [-3.2, 0, 14],
     modelPath: "./characters_same_size/",
     texturePath: "./characters_same_size/",
     file: "sand_man.glb",
   },
+  {
+    name: "Aunt May",
+    format: "glb",
+    position: [-5.9, 0, 14],
+    modelPath: "./characters_same_size/",
+    texturePath: "./characters_same_size/",
+    file: "AuntMay.glb",
+  }
 ];
 
 function createCharacterManager(texturePath, textureAliases = {}) {
